@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hex Maze Viewer</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: #1e293b;
+            --text-color: #f8fafc;
+            --accent-color: #38bdf8;
+            --border-color: #475569;
+            --wall-color: #f8fafc;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+
+        header {
+            margin-bottom: 2rem;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2rem;
+            color: var(--accent-color);
+            margin-bottom: 0.5rem;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        .control-panel {
+            background-color: var(--panel-bg);
+            padding: 1.5rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+        }
+
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        textarea {
+            width: 100%;
+            height: 120px;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.75rem;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 1rem;
+            resize: vertical;
+        }
+
+        textarea:focus, input:focus {
+            outline: none;
+            border-color: var(--accent-color);
+        }
+
+        .coordinates-row {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .coordinate-input {
+            flex: 1;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.75rem;
+            font-size: 1rem;
+        }
+
+        button {
+            width: 100%;
+            background-color: var(--accent-color);
+            color: var(--bg-color);
+            font-weight: bold;
+            font-size: 1rem;
+            padding: 0.75rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        button:hover {
+            background-color: #7dd3fc;
+        }
+
+        .view-panel {
+            background-color: var(--panel-bg);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-color);
+            display: flex;
+            justify-content: center;
+            overflow-x: auto;
+        }
+
+        #maze-canvas {
+            background-color: #020617;
+            max-width: 100%;
+        }
+
+        .error-message {
+            color: #ef4444;
+            background-color: rgba(239, 68, 68, 0.1);
+            border: 1px solid #ef4444;
+            padding: 0.75rem;
+            border-radius: 6px;
+            margin-top: 1rem;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Hex Maze Viewer</h1>
+        <p>Bitmask rules: 1=N, 2=E, 4=S, 8=W</p>
+    </header>
+
+    <div class="container">
+        <div class="control-panel">
+            <div class="form-group">
+                <label for="maze-input">Maze Hex Matrix</label>
+                <textarea id="maze-input" placeholder="Paste your hex rows here...">B9153B9153D1795513B955157
+AAC3AC6A94169457A86C3BC53
+AABAC53AAFAFAFFFAE956853A
+AAAA93C6AFEF857FC543D2D2A
+AC2C6C3D2FFFAFFFB93C3C3AA
+83AD13C3AD3FAFD52EAD456EA
+AAA96A96C56FAFFFC3C555556
+AC6ABAA93953A953943D55153
+C556C6C6C47C46D46D45556D6</textarea>
+            </div>
+
+            <div class="coordinates-row">
+                <div class="form-group coordinate-input">
+                    <label for="entry-input">Entry Coordinate (X,Y)</label>
+                    <input type="text" id="entry-input" value="0,0" placeholder="e.g. 0,0">
+                </div>
+                <div class="form-group coordinate-input">
+                    <label for="exit-input">Exit Coordinate (X,Y)</label>
+                    <input type="text" id="exit-input" value="24,8" placeholder="e.g. 24,8">
+                </div>
+            </div>
+
+            <button id="render-btn">Render Maze</button>
+            <div id="error-log" class="error-message"></div>
+        </div>
+
+        <div class="view-panel">
+            <canvas id="maze-canvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('maze-canvas');
+        const ctx = canvas.getContext('2d');
+        const renderBtn = document.getElementById('render-btn');
+        const errorLog = document.getElementById('error-log');
+
+        const CELL_SIZE = 30; // Pixel size for each square
+        const WALL_WIDTH = 3;
+
+        function showError(msg) {
+            errorLog.innerText = msg;
+            errorLog.style.display = 'block';
+        }
+
+        function clearError() {
+            errorLog.innerText = '';
+            errorLog.style.display = 'none';
+        }
+
+        function parseCoordinates(str) {
+            if (!str || !str.trim()) return null;
+            const parts = str.split(',');
+            if (parts.length !== 2) return null;
+            const x = parseInt(parts[0].trim(), 10);
+            const y = parseInt(parts[1].trim(), 10);
+            return isNaN(x) || isNaN(y) ? null : { x, y };
+        }
+
+        function drawMaze() {
+            clearError();
+
+            const rawInput = document.getElementById('maze-input').value.trim();
+            if (!rawInput) {
+                showError("Please enter a hex matrix.");
+                return;
+            }
+
+            // Split into non-empty rows
+            const rows = rawInput.split('\n').map(r => r.trim()).filter(r => r.length > 0);
+            const height = rows.length;
+            const width = rows[0].length;
+
+            // Validate uniform column widths
+            for (let i = 0; i < rows.length; i++) {
+                if (rows[i].length !== width) {
+                    showError(`Row ${i + 1} has mismatched length (${rows[i].length} characters). Expected ${width}.`);
+                    return;
+                }
+            }
+
+            // Parse entry and exit coordinates
+            const entry = parseCoordinates(document.getElementById('entry-input').value);
+            const exit = parseCoordinates(document.getElementById('exit-input').value);
+
+            // Resize canvas context dynamically based on maze layout
+            canvas.width = width * CELL_SIZE;
+            canvas.height = height * CELL_SIZE;
+
+            // Clear Canvas
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Draw Special Overlays (Entry & Exit backgrounds)
+            if (entry && entry.x >= 0 && entry.x < width && entry.y >= 0 && entry.y < height) {
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.35)'; // Soft Green
+                ctx.fillRect(entry.x * CELL_SIZE, entry.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+            }
+            if (exit && exit.x >= 0 && exit.x < width && exit.y >= 0 && exit.y < height) {
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.35)'; // Soft Red
+                ctx.fillRect(exit.x * CELL_SIZE, exit.y * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+            }
+
+            // 2. Draw Text Tags inside Entry/Exit
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            
+            if (entry) {
+                ctx.fillStyle = '#22c55e';
+                ctx.fillText('IN', entry.x * CELL_SIZE + CELL_SIZE/2, entry.y * CELL_SIZE + CELL_SIZE/2);
+            }
+            if (exit) {
+                ctx.fillStyle = '#ef4444';
+                ctx.fillText('OUT', exit.x * CELL_SIZE + CELL_SIZE/2, exit.y * CELL_SIZE + CELL_SIZE/2);
+            }
+
+            // 3. Render Maze Walls
+            ctx.strokeStyle = '#f8fafc'; // White wall color
+            ctx.lineWidth = WALL_WIDTH;
+            ctx.lineCap = 'round';
+
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    const hexChar = rows[y][x];
+                    const val = parseInt(hexChar, 16);
+
+                    if (isNaN(val)) {
+                        showError(`Invalid character '${hexChar}' encountered at position (X: ${x}, Y: ${y})`);
+                        return;
+                    }
+
+                    const xLeft = x * CELL_SIZE;
+                    const xRight = (x + 1) * CELL_SIZE;
+                    const yTop = y * CELL_SIZE;
+                    const yBottom = (y + 1) * CELL_SIZE;
+
+                    // Bitmask evaluation: 1=N, 2=E, 4=S, 8=W
+                    ctx.beginPath();
+                    
+                    // North wall
+                    if (val & 1) {
+                        ctx.moveTo(xLeft, yTop);
+                        ctx.lineTo(xRight, yTop);
+                    }
+                    // East wall
+                    if (val & 2) {
+                        ctx.moveTo(xRight, yTop);
+                        ctx.lineTo(xRight, yBottom);
+                    }
+                    // South wall
+                    if (val & 4) {
+                        ctx.moveTo(xLeft, yBottom);
+                        ctx.lineTo(xRight, yBottom);
+                    }
+                    // West wall
+                    if (val & 8) {
+                        ctx.moveTo(xLeft, yTop);
+                        ctx.lineTo(xLeft, yBottom);
+                    }
+                    
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // Attach listeners
+        renderBtn.addEventListener('click', drawMaze);
+        
+        // Auto render on initial load
+        window.addEventListener('DOMContentLoaded', drawMaze);
+    </script>
+</body>
+</html>
